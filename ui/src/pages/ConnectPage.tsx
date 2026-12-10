@@ -1,30 +1,46 @@
-import { hasAnyRole, useAddonApi, useCurrentUser, useNotify } from '@oakestra/dashboard-sdk';
 import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+  hasAnyRole,
+  useAddonClient,
+  useAddonApi,
+  useCurrentUser,
+  useTabParam,
+} from '@oakestra/dashboard-sdk';
+import {
+  Button,
+  captionClassName,
+  CodeBlock,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  cn,
   ConfirmDialog,
-  Label,
-  PageHeader,
-  QueryErrorAlert,
-  Skeleton,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  EmptyState,
+  Fact,
+  FactList,
+  FormSection,
+  InlineCode,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Page,
+  QueryState,
+  SectionCard,
+  Stack,
+  StatusBadge,
+  Subsection,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@oakestra/ui';
+import { DataList } from '@oakestra/ui/data-table';
+import { SettingsForm, SwitchField, useSchemaForm } from '@oakestra/ui/form';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { WrenchIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { z } from 'zod';
 
 import {
   claudeCodeCommand,
@@ -35,32 +51,35 @@ import {
   TOKEN_PLACEHOLDER,
   vscodeConfig,
 } from '../lib/snippets';
-import type { ServerInfo, ToolKind } from '../lib/types';
+import type { ServerInfo, Settings, ToolInfo } from '../lib/types';
 import { infoQuery, useUpdateSettings } from '../queries';
-import { CodeBlock } from './CodeBlock';
+
+const CLIENT_TABS = ['claude', 'cursor', 'vscode', 'generic'] as const;
+
+// Module scope: DataList rebuilds its row model when this function changes.
+const searchTool = (tool: ToolInfo) => `${tool.name} ${tool.title} ${tool.summary}`;
 
 export default function ConnectPage() {
+  const client = useAddonClient();
   const api = useAddonApi();
-  const info = useQuery(infoQuery(api));
+  const info = useQuery(infoQuery(client));
 
   return (
-    <div className="mcp:space-y-6">
-      <PageHeader
-        title="MCP"
-        description="Let AI agents inspect this Oakestra deployment and explain service placement through the Model Context Protocol."
-      />
-      {info.isPending ? (
-        <Skeleton className="mcp:h-48 mcp:w-full" />
-      ) : info.isError ? (
-        <QueryErrorAlert
-          title="Could not reach the MCP server"
-          error={info.error}
-          onRetry={() => void info.refetch()}
-        />
-      ) : (
-        <ConnectContent info={info.data} apiBase={api.baseUrl} />
-      )}
-    </div>
+    <Page
+      title="MCP"
+      description="Let AI agents inspect this Oakestra deployment and explain service placement through the Model Context Protocol."
+      meta={
+        info.data ? (
+          <StatusBadge tone={info.data.writes_enabled ? 'warning' : 'neutral'}>
+            {info.data.writes_enabled ? 'Write mode on' : 'Write mode off'}
+          </StatusBadge>
+        ) : null
+      }
+    >
+      <QueryState query={info} skeleton="cards" errorTitle="Could not reach the MCP server">
+        {(data) => <ConnectContent info={data} apiBase={api.baseUrl} />}
+      </QueryState>
+    </Page>
   );
 }
 
@@ -71,210 +90,232 @@ function ConnectContent({ info, apiBase }: { info: ServerInfo; apiBase: string }
     { label: 'Through this dashboard', url: dashboardUrl },
   ];
   const url = info.public_url || dashboardUrl;
+  const [tab, setTab] = useTabParam(CLIENT_TABS);
 
   return (
     <>
-      <WriteModeCard writesEnabled={info.writes_enabled} />
+      <WriteModeSettings saved={{ writes_enabled: info.writes_enabled }} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Endpoint</CardTitle>
-          <CardDescription>
-            Streamable HTTP, version {info.version}. Every request needs an Oakestra token.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="mcp:space-y-3">
+      <SectionCard title="Endpoint" description="Every request needs an Oakestra token.">
+        <Stack gap="md">
+          <FactList layout="columns">
+            <Fact label="Transport">Streamable HTTP</Fact>
+            <Fact label="Server version">{info.version}</Fact>
+          </FactList>
           {urls.map((entry) => (
-            <div key={entry.label} className="mcp:space-y-1">
-              <p className="mcp:text-sm mcp:font-medium">{entry.label}</p>
-              <CodeBlock value={entry.url} label={entry.label.toLowerCase()} />
-            </div>
+            <CodeBlock key={entry.label} title={entry.label} code={entry.url} />
           ))}
           {!info.public_url ? (
-            <p className="mcp:text-sm mcp:text-muted-foreground">
-              No PUBLIC_URL is configured on the server. The dashboard URL works for any client
-              that can reach this dashboard.
+            <p className={captionClassName}>
+              No PUBLIC_URL is configured on the server. The dashboard URL works for any client that
+              can reach this dashboard.
             </p>
           ) : null}
-        </CardContent>
-      </Card>
+        </Stack>
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Get a token</CardTitle>
-          <CardDescription>
+      <SectionCard
+        title="Get a token"
+        description={
+          <>
             Agents authenticate with their own Oakestra login. Access tokens expire after 10
-            minutes, so use the <code>refresh_token</code> from the login response: the server
-            accepts it and renews the access token itself.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CodeBlock value={loginCommand()} label="login command" />
-        </CardContent>
-      </Card>
+            minutes, so use the <InlineCode>refresh_token</InlineCode> from the login response: the
+            server accepts it and renews the access token itself.
+          </>
+        }
+      >
+        <CodeBlock title="Login command" language="sh" code={loginCommand()} />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Client configuration</CardTitle>
-          <CardDescription>
-            Replace <code>{TOKEN_PLACEHOLDER}</code> with the token from the previous step.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="claude">
-            <TabsList>
-              <TabsTrigger value="claude">Claude Code</TabsTrigger>
-              <TabsTrigger value="cursor">Cursor</TabsTrigger>
-              <TabsTrigger value="vscode">VS Code</TabsTrigger>
-              <TabsTrigger value="generic">Generic</TabsTrigger>
-            </TabsList>
-            <TabsContent value="claude" className="mcp:space-y-2">
-              <CodeBlock value={claudeCodeCommand(url)} label="Claude Code command" />
-            </TabsContent>
-            <TabsContent value="cursor" className="mcp:space-y-2">
-              <p className="mcp:text-sm mcp:text-muted-foreground">
-                Put this in <code>.cursor/mcp.json</code> or <code>~/.cursor/mcp.json</code>.
-              </p>
-              <CodeBlock value={cursorConfig(url)} label="Cursor config" />
-            </TabsContent>
-            <TabsContent value="vscode" className="mcp:space-y-2">
-              <p className="mcp:text-sm mcp:text-muted-foreground">
-                Put this in <code>.vscode/mcp.json</code>.
-              </p>
-              <CodeBlock value={vscodeConfig(url)} label="VS Code config" />
-            </TabsContent>
-            <TabsContent value="generic" className="mcp:space-y-2">
-              <p className="mcp:text-sm mcp:text-muted-foreground">
-                Any client that speaks Streamable HTTP needs the URL and an{' '}
-                <code>Authorization: Bearer</code> header. This call lists the tools:
-              </p>
-              <CodeBlock value={genericCurl(url)} label="curl command" />
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Client configuration"
+        description={
+          <>
+            Replace <InlineCode>{TOKEN_PLACEHOLDER}</InlineCode> with the token from the previous
+            step.
+          </>
+        }
+      >
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="claude">Claude Code</TabsTrigger>
+            <TabsTrigger value="cursor">Cursor</TabsTrigger>
+            <TabsTrigger value="vscode">VS Code</TabsTrigger>
+            <TabsTrigger value="generic">Generic</TabsTrigger>
+          </TabsList>
+          <TabsContent value="claude">
+            <CodeBlock title="Claude Code command" language="sh" code={claudeCodeCommand(url)} />
+          </TabsContent>
+          <TabsContent value="cursor">
+            <Subsection
+              title="Cursor config"
+              description={
+                <>
+                  Put this in <InlineCode>.cursor/mcp.json</InlineCode> or{' '}
+                  <InlineCode>~/.cursor/mcp.json</InlineCode>.
+                </>
+              }
+            >
+              <CodeBlock language="json" code={cursorConfig(url)} />
+            </Subsection>
+          </TabsContent>
+          <TabsContent value="vscode">
+            <Subsection
+              title="VS Code config"
+              description={
+                <>
+                  Put this in <InlineCode>.vscode/mcp.json</InlineCode>.
+                </>
+              }
+            >
+              <CodeBlock language="json" code={vscodeConfig(url)} />
+            </Subsection>
+          </TabsContent>
+          <TabsContent value="generic">
+            <Subsection
+              title="curl command"
+              description={
+                <>
+                  Any client that speaks Streamable HTTP needs the URL and an{' '}
+                  <InlineCode>Authorization: Bearer</InlineCode> header. This call lists the tools:
+                </>
+              }
+            >
+              <CodeBlock language="sh" code={genericCurl(url)} />
+            </Subsection>
+          </TabsContent>
+        </Tabs>
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Tools</CardTitle>
-          <CardDescription>
-            {info.tools.length} tools. Write tools change the deployment and are only served while
-            write mode is on.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Title</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Access</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {info.tools.map((tool) => (
-                <TableRow key={tool.name}>
-                  <TableCell className="mcp:font-mono mcp:text-xs">{tool.name}</TableCell>
-                  <TableCell>{tool.title}</TableCell>
-                  <TableCell className="mcp:max-w-xl mcp:whitespace-normal mcp:text-muted-foreground">
-                    <ToolDescription summary={tool.summary} description={tool.description} />
-                  </TableCell>
-                  <TableCell>
-                    <KindBadge kind={tool.kind} writesEnabled={info.writes_enabled} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <SectionCard
+        title="Tools"
+        description={`${info.tools.length} tools. Write tools change the deployment and are only served while write mode is on.`}
+        flush
+      >
+        <DataList
+          label="Tools"
+          noun="tool"
+          data={info.tools}
+          getRowId={(tool) => tool.name}
+          searchValue={searchTool}
+          searchPlaceholder="Search tools"
+          emptyState={
+            <EmptyState
+              icon={<WrenchIcon aria-hidden />}
+              title="No tools yet"
+              description="The MCP server lists the tools agents can call here."
+            />
+          }
+          renderItem={(tool) => <ToolItem tool={tool} writesEnabled={info.writes_enabled} />}
+        />
+      </SectionCard>
     </>
   );
 }
 
-function WriteModeCard({ writesEnabled }: { writesEnabled: boolean }) {
-  const api = useAddonApi();
-  const notify = useNotify();
+const writeModeSchema = z.object({ writes_enabled: z.boolean() });
+
+function WriteModeSettings({ saved }: { saved: Settings }) {
+  const client = useAddonClient();
+  const update = useUpdateSettings(client);
   // The server enforces this too (PUT /settings answers 403); the check only avoids offering a
   // switch that cannot work.
   const isAdmin = hasAnyRole(useCurrentUser(), ['Admin']);
-  const update = useUpdateSettings(api);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const decision = useRef<((enable: boolean) => void) | null>(null);
 
-  const save = (next: boolean) =>
-    update.mutate(
-      { writes_enabled: next },
-      {
-        onSuccess: () => {
-          setConfirmOpen(false);
-          notify.success(next ? 'Write mode enabled' : 'Write mode disabled');
-        },
-        onError: (error) => notify.error('Could not change write mode', { description: error.message }),
-      },
-    );
+  const settle = (enable: boolean) => {
+    decision.current?.(enable);
+    decision.current = null;
+    setConfirmOpen(false);
+  };
+
+  const form = useSchemaForm({
+    schema: writeModeSchema,
+    values: saved,
+    onSubmit: async (values) => {
+      // Turning writes on widens what every agent can do, so saving it asks first; turning them
+      // off only narrows it and is saved at once.
+      if (values.writes_enabled && !saved.writes_enabled) {
+        const confirmed = await new Promise<boolean>((resolve) => {
+          decision.current = resolve;
+          setConfirmOpen(true);
+        });
+        if (!confirmed) {
+          // Back to the saved value, so declining leaves nothing unsaved.
+          form.setValue('writes_enabled', saved.writes_enabled);
+          return;
+        }
+      }
+      await update.mutateAsync(values);
+    },
+  });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Write mode</CardTitle>
-        <CardDescription>
-          {writesEnabled
-            ? 'Agents can deploy, scale, undeploy and delete through the prepare and confirm tools. Every change still needs the human to approve the plan, and only users with the Admin, Organization_Admin or Application_Provider role can make one.'
-            : 'Agents can inspect the deployment but cannot change it.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="mcp:flex mcp:items-center mcp:gap-3">
-          <Switch
-            id="mcp-write-mode"
-            checked={writesEnabled}
-            disabled={!isAdmin || update.isPending}
-            // Turning writes on widens what every agent can do, so it asks first; turning them off
-            // only narrows it and applies at once.
-            onCheckedChange={(next) => (next ? setConfirmOpen(true) : save(false))}
+    <>
+      <SettingsForm
+        form={form}
+        readOnly={!isAdmin}
+        readOnlyNotice="Only Admins can change this."
+        errorTitle="Could not change write mode"
+      >
+        <FormSection id="write-mode" title="Write mode">
+          <SwitchField
+            name="writes_enabled"
+            label="Let agents change the deployment"
+            description="Agents can then deploy, scale, undeploy and delete through the prepare and confirm tools. Every change still needs the human to approve the plan, and only users with the Admin, Organization_Admin or Application_Provider role can make one. Without it, agents can inspect the deployment but not change it."
+            resetTo={false}
+            resetLabel="Reset to default (off)"
           />
-          <Label htmlFor="mcp-write-mode">{writesEnabled ? 'Enabled' : 'Disabled'}</Label>
-        </div>
-        {!isAdmin ? (
-          <p className="mcp:mt-2 mcp:text-sm mcp:text-muted-foreground">
-            Only Admins can change this.
-          </p>
-        ) : null}
-      </CardContent>
+        </FormSection>
+      </SettingsForm>
       <ConfirmDialog
         open={confirmOpen}
-        onOpenChange={setConfirmOpen}
+        onOpenChange={(open) => !open && settle(false)}
         title="Enable write mode?"
         description="Agents of users with a write role can then plan and, after the user approves, apply deployments, scaling, undeploys and deletions. The change applies to the next agent request."
-        confirmLabel="Enable"
-        pending={update.isPending}
-        onConfirm={() => save(true)}
+        confirmLabel="Enable write mode"
+        onConfirm={() => settle(true)}
       />
-    </Card>
+    </>
   );
 }
 
-// The full description is written for the agent and runs to several sentences, so the table shows
+// The full description is written for the agent and runs to several sentences, so the list shows
 // the summary and keeps the rest one click away.
-function ToolDescription({ summary, description }: { summary: string; description: string }) {
+function ToolItem({ tool, writesEnabled }: { tool: ToolInfo; writesEnabled: boolean }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="mcp:group">
-      <summary className="mcp:cursor-pointer mcp:list-none mcp:[&::-webkit-details-marker]:hidden">
-        {summary || description}{' '}
-        <span className="mcp:text-xs mcp:underline mcp:underline-offset-2 mcp:group-open:hidden">
-          Details
-        </span>
-        <span className="mcp:hidden mcp:text-xs mcp:underline mcp:underline-offset-2 mcp:group-open:inline">
-          Hide
-        </span>
-      </summary>
-      <p className="mcp:mt-2 mcp:text-xs">{description}</p>
-    </details>
+    <Item>
+      <ItemContent>
+        <ItemTitle>
+          {tool.title}
+          <InlineCode>{tool.name}</InlineCode>
+        </ItemTitle>
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <ItemDescription>{tool.summary || tool.description}</ItemDescription>
+          <CollapsibleContent>
+            <p className={cn(captionClassName, 'mcp:mt-2')}>{tool.description}</p>
+          </CollapsibleContent>
+          <CollapsibleTrigger asChild>
+            <Button variant="link" size="sm" className="mcp:h-auto mcp:p-0">
+              {open ? 'Hide' : 'Details'}
+            </Button>
+          </CollapsibleTrigger>
+        </Collapsible>
+      </ItemContent>
+      <ItemActions>
+        <KindBadge kind={tool.kind} writesEnabled={writesEnabled} />
+      </ItemActions>
+    </Item>
   );
 }
 
-function KindBadge({ kind, writesEnabled }: { kind: ToolKind; writesEnabled: boolean }) {
-  if (kind === 'read') return <Badge variant="neutral">read</Badge>;
-  return <Badge variant="warning">{writesEnabled ? 'write' : 'write (disabled)'}</Badge>;
+function KindBadge({ kind, writesEnabled }: { kind: ToolInfo['kind']; writesEnabled: boolean }) {
+  if (kind === 'read') return <StatusBadge tone="neutral">Read</StatusBadge>;
+  return writesEnabled ? (
+    <StatusBadge tone="warning">Write</StatusBadge>
+  ) : (
+    <StatusBadge tone="neutral">Write (disabled)</StatusBadge>
+  );
 }

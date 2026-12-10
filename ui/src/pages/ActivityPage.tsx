@@ -1,24 +1,26 @@
-import { hasAnyRole, useAddonApi, useCurrentUser } from '@oakestra/dashboard-sdk';
+import { hasAnyRole, useAddonClient, useCurrentUser } from '@oakestra/dashboard-sdk';
 import {
   Button,
+  cn,
   EmptyState,
+  formatDuration,
   Input,
-  PageHeader,
-  QueryErrorAlert,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Inline,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  MetaList,
+  ItemTitle,
+  OptionSelect,
+  Page,
+  QueryState,
+  RelativeTime,
+  stretchedLinkClassName,
 } from '@oakestra/ui';
+import { DataList } from '@oakestra/ui/data-table';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ActivityIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ActivityFilters } from '../lib/activity-query';
@@ -27,14 +29,19 @@ import { ACTIVITY_REFETCH_MS, activityQuery, infoQuery } from '../queries';
 import { ActivityDetail } from './ActivityDetail';
 import { OutcomeBadge } from './OutcomeBadge';
 
-const ALL = 'all';
 // Typing in the user filter would otherwise start one request per keystroke.
 const USER_FILTER_DEBOUNCE_MS = 300;
-const OUTCOMES: Outcome[] = ['ok', 'error', 'denied'];
+const OUTCOME_OPTIONS = [
+  { value: 'ok', label: 'OK' },
+  { value: 'error', label: 'Error' },
+  { value: 'denied', label: 'Denied' },
+];
+// The server pages by 50, so the list's first page holds one whole server page.
+const PAGE_SIZES = [50, 100, 200];
 const refreshNote = `Refreshes every ${ACTIVITY_REFETCH_MS / 1000} seconds.`;
 
 export default function ActivityPage() {
-  const api = useAddonApi();
+  const client = useAddonClient();
   const user = useCurrentUser();
   // Only Admins see other users' calls, so only they get the user filter.
   const isAdmin = hasAnyRole(user, ['Admin']);
@@ -51,54 +58,44 @@ export default function ActivityPage() {
   }, [userFilter]);
 
   const filters: ActivityFilters = { tool, outcome, user: isAdmin ? debouncedUser : '' };
-  const activity = useInfiniteQuery(activityQuery(api, filters));
+  const activity = useInfiniteQuery(activityQuery(client, filters));
   // Shares its cache entry with the Connect page; only used to fill the tool filter.
-  const info = useQuery(infoQuery(api));
+  const info = useQuery(infoQuery(client));
+  const toolOptions = useMemo(
+    () => (info.data?.tools ?? []).map((t) => ({ value: t.name, label: t.name })),
+    [info.data],
+  );
 
-  const items = useMemo(() => activity.data?.pages.flatMap((page) => page.items) ?? [], [activity.data]);
+  const items = useMemo(
+    () => activity.data?.pages.flatMap((page) => page.items) ?? [],
+    [activity.data],
+  );
   const selected = items.find((item) => item.id === selectedId) ?? null;
 
   return (
-    <div className="mcp:space-y-4">
-      <PageHeader
-        title="Agent activity"
-        description={
-          isAdmin
-            ? `Every tool call agents made through the MCP server. ${refreshNote}`
-            : `The tool calls made with your account. ${refreshNote}`
-        }
-      />
-
-      <div className="mcp:flex mcp:flex-wrap mcp:items-center mcp:gap-2">
-        <Select value={tool || ALL} onValueChange={(v) => setTool(v === ALL ? '' : v)}>
-          <SelectTrigger aria-label="Tool" className="mcp:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All tools</SelectItem>
-            {info.data?.tools.map((t) => (
-              <SelectItem key={t.name} value={t.name}>
-                {t.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={outcome || ALL}
-          onValueChange={(v) => setOutcome(v === ALL ? '' : (v as Outcome))}
-        >
-          <SelectTrigger aria-label="Outcome" className="mcp:w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All outcomes</SelectItem>
-            {OUTCOMES.map((o) => (
-              <SelectItem key={o} value={o}>
-                {o}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+    <Page
+      title="Agent activity"
+      description={
+        isAdmin
+          ? `Every tool call agents made through the MCP server. ${refreshNote}`
+          : `The tool calls made with your account. ${refreshNote}`
+      }
+    >
+      <Inline gap="sm">
+        <OptionSelect
+          aria-label="Tool"
+          value={tool}
+          onValueChange={setTool}
+          options={toolOptions}
+          emptyOption={{ label: 'All tools' }}
+        />
+        <OptionSelect
+          aria-label="Outcome"
+          value={outcome}
+          onValueChange={(next) => setOutcome(next as Outcome | '')}
+          options={OUTCOME_OPTIONS}
+          emptyOption={{ label: 'All outcomes' }}
+        />
         {isAdmin ? (
           <Input
             aria-label="User"
@@ -108,55 +105,43 @@ export default function ActivityPage() {
             onChange={(e) => setUserFilter(e.target.value)}
           />
         ) : null}
-      </div>
+      </Inline>
 
-      {activity.isPending ? (
-        <Skeleton className="mcp:h-64 mcp:w-full" />
-      ) : activity.isError ? (
-        <QueryErrorAlert
-          title="Could not load the activity log"
-          error={activity.error}
-          onRetry={() => void activity.refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState title="No activity yet" description="Calls agents make will show up here." />
-      ) : (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Time</TableHead>
-                <TableHead>Tool</TableHead>
-                {isAdmin ? <TableHead>User</TableHead> : null}
-                <TableHead>Client</TableHead>
-                <TableHead>Outcome</TableHead>
-                <TableHead className="mcp:text-right">Duration</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <ActivityRow
-                  key={item.id}
-                  item={item}
-                  showUser={isAdmin}
-                  onOpen={() => setSelectedId(item.id)}
+      <QueryState query={activity} skeleton="list" errorTitle="Could not load the activity log">
+        {() => (
+          <>
+            <DataList
+              label="Tool calls"
+              noun="call"
+              data={items}
+              getRowId={(item) => String(item.id)}
+              hideSearch
+              pageSizeOptions={PAGE_SIZES}
+              emptyState={
+                <EmptyState
+                  icon={<ActivityIcon aria-hidden />}
+                  title="No activity yet"
+                  description="Calls agents make will show up here."
                 />
-              ))}
-            </TableBody>
-          </Table>
-          {activity.hasNextPage ? (
-            <div className="mcp:flex mcp:justify-center">
-              <Button
-                variant="outline"
-                disabled={activity.isFetchingNextPage}
-                onClick={() => void activity.fetchNextPage()}
-              >
-                {activity.isFetchingNextPage ? 'Loading...' : 'Load older calls'}
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
+              }
+              renderItem={(item) => (
+                <ActivityRow item={item} showUser={isAdmin} onOpen={() => setSelectedId(item.id)} />
+              )}
+            />
+            {activity.hasNextPage ? (
+              <Inline justify="start">
+                <Button
+                  variant="outline"
+                  loading={activity.isFetchingNextPage}
+                  onClick={() => void activity.fetchNextPage()}
+                >
+                  {activity.isFetchingNextPage ? 'Loading...' : 'Load older calls'}
+                </Button>
+              </Inline>
+            ) : null}
+          </>
+        )}
+      </QueryState>
 
       <ActivityDetail
         item={selected}
@@ -168,7 +153,7 @@ export default function ActivityPage() {
         onSelect={setSelectedId}
         onClose={() => setSelectedId(null)}
       />
-    </div>
+    </Page>
   );
 }
 
@@ -182,25 +167,31 @@ function ActivityRow({
   onOpen: () => void;
 }) {
   return (
-    <TableRow
-      tabIndex={0}
-      className="mcp:cursor-pointer"
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen();
-        }
-      }}
-    >
-      <TableCell className="mcp:whitespace-nowrap">{new Date(item.ts).toLocaleString()}</TableCell>
-      <TableCell className="mcp:font-mono mcp:text-xs">{item.tool}</TableCell>
-      {showUser ? <TableCell>{item.user}</TableCell> : null}
-      <TableCell>{item.client_name || '-'}</TableCell>
-      <TableCell>
+    <Item>
+      <ItemContent>
+        <ItemTitle>
+          <button
+            type="button"
+            className={cn(stretchedLinkClassName, 'mcp:text-left mcp:font-mono')}
+            onClick={onOpen}
+          >
+            {item.tool}
+          </button>
+        </ItemTitle>
+        <ItemDescription>
+          <MetaList size="xs">
+            <RelativeTime value={item.ts} />
+            {showUser ? <span>{item.user}</span> : null}
+            <span>{item.client_name || '-'}</span>
+          </MetaList>
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <span className="mcp:text-sm mcp:text-muted-foreground mcp:tabular-nums">
+          {formatDuration(item.duration_ms)}
+        </span>
         <OutcomeBadge outcome={item.outcome} />
-      </TableCell>
-      <TableCell className="mcp:text-right mcp:tabular-nums">{item.duration_ms} ms</TableCell>
-    </TableRow>
+      </ItemActions>
+    </Item>
   );
 }

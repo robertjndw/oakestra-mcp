@@ -1,11 +1,21 @@
 import {
+  Alert,
+  AlertDescription,
   Button,
+  Fact,
+  FactList,
+  formatDateTime,
+  formatDuration,
+  InlineCode,
   JsonViewer,
+  RelativeTime,
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  Stack,
+  Subsection,
 } from '@oakestra/ui';
 
 import type { ActivityItem } from '../lib/types';
@@ -22,64 +32,56 @@ interface ActivityDetailProps {
 export function ActivityDetail({ item, related, onSelect, onClose }: ActivityDetailProps) {
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="mcp:w-full mcp:overflow-y-auto sm:mcp:max-w-xl">
+      <SheetContent size="lg" className="mcp:overflow-y-auto">
         {item ? (
           <>
-            <SheetHeader>
+            <SheetHeader className="mcp:pr-12">
               <SheetTitle className="mcp:font-mono">{item.tool}</SheetTitle>
-              <SheetDescription>{new Date(item.ts).toLocaleString()}</SheetDescription>
+              <SheetDescription>{formatDateTime(new Date(item.ts))}</SheetDescription>
             </SheetHeader>
-            <div className="mcp:space-y-4 mcp:px-4 mcp:pb-4">
-              <dl className="mcp:grid mcp:grid-cols-[8rem_1fr] mcp:gap-y-1 mcp:text-sm">
-                <dt className="mcp:text-muted-foreground">Outcome</dt>
-                <dd>
+            <Stack gap="md" className="mcp:px-5 mcp:pb-5">
+              <FactList layout="columns">
+                <Fact label="Outcome">
                   <OutcomeBadge outcome={item.outcome} />
-                </dd>
-                <dt className="mcp:text-muted-foreground">User</dt>
-                <dd>
+                </Fact>
+                <Fact label="User">
                   {item.user}
                   {item.organization ? ` (${item.organization})` : ''}
-                </dd>
-                <dt className="mcp:text-muted-foreground">Client</dt>
-                <dd>{item.client_name || '-'}</dd>
-                <dt className="mcp:text-muted-foreground">Kind</dt>
-                <dd>{item.kind}</dd>
-                <dt className="mcp:text-muted-foreground">Duration</dt>
-                <dd>{item.duration_ms} ms</dd>
-                {item.action_id ? (
-                  <>
-                    <dt className="mcp:text-muted-foreground">Action ID</dt>
-                    <dd className="mcp:font-mono mcp:text-xs mcp:break-all">{item.action_id}</dd>
-                  </>
-                ) : null}
-              </dl>
+                </Fact>
+                <Fact label="Client">{item.client_name || '-'}</Fact>
+                <Fact label="Kind">{item.kind}</Fact>
+                <Fact label="Duration">{formatDuration(item.duration_ms)}</Fact>
+                <Fact label="Action ID">
+                  {item.action_id ? <InlineCode>{item.action_id}</InlineCode> : '-'}
+                </Fact>
+              </FactList>
 
               {item.error ? (
-                <p
-                  role="alert"
-                  className="mcp:rounded-md mcp:bg-destructive/10 mcp:p-3 mcp:text-sm mcp:text-destructive"
-                >
-                  {item.error}
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription>{item.error}</AlertDescription>
+                </Alert>
               ) : null}
 
               <JsonViewer title="Arguments (redacted)" data={item.args ?? {}} />
 
               {related.length > 0 ? (
-                <div className="mcp:space-y-2">
-                  <h3 className="mcp:text-sm mcp:font-medium">Same action</h3>
-                  <ul className="mcp:space-y-1">
+                <Subsection title="Same action">
+                  <ul className="mcp:flex mcp:flex-col mcp:gap-1">
                     {related.map((r) => (
                       <li key={r.id}>
-                        <Button variant="link" className="mcp:h-auto mcp:p-0" onClick={() => onSelect(r.id)}>
-                          {r.tool} at {new Date(r.ts).toLocaleTimeString()} ({r.outcome})
+                        <Button
+                          variant="link"
+                          className="mcp:h-auto mcp:p-0"
+                          onClick={() => onSelect(r.id)}
+                        >
+                          {r.tool} <RelativeTime value={r.ts} /> ({r.outcome})
                         </Button>
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Subsection>
               ) : null}
-            </div>
+            </Stack>
           </>
         ) : null}
       </SheetContent>

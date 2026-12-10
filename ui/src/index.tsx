@@ -17,6 +17,12 @@ export default defineAddon({
     { index: true, Component: ConnectPage },
     { path: 'activity', crumb: 'Activity', Component: ActivityPage },
   ],
+  // Write mode, the addon's only setting, sits on the Connect page, so the shell links there.
+  settings: {
+    path: '',
+    description: 'Whether AI agents may change the deployment through the MCP server.',
+    roles: ['Admin'],
+  },
   contributions: {
     'nav.items': [
       {

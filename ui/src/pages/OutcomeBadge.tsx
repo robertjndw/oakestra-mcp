@@ -1,8 +1,10 @@
-import { Badge } from '@oakestra/ui';
+import { createToneMap, StatusBadge } from '@oakestra/ui';
 
 import type { Outcome } from '../lib/types';
 
+const toneOf = createToneMap<Outcome>({ ok: 'success', error: 'destructive', denied: 'warning' });
+const LABELS: Record<Outcome, string> = { ok: 'OK', error: 'Error', denied: 'Denied' };
+
 export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
-  const variant = outcome === 'ok' ? 'success' : outcome === 'error' ? 'destructive' : 'warning';
-  return <Badge variant={variant}>{outcome}</Badge>;
+  return <StatusBadge tone={toneOf(outcome)}>{LABELS[outcome]}</StatusBadge>;
 }

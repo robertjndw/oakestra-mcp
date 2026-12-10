@@ -26,7 +26,8 @@ The repository ships as an Oakestra addon with two services, described in `oakes
 `mcp` (the Go server, port 8090) and `mcp_ui` (a small nginx image with the dashboard-v2 UI
 addon from `ui/`). The UI adds an **MCP** entry to the dashboard sidebar with two pages:
 
-- **Connect**: the write mode switch, the MCP endpoint URLs (the server's `PUBLIC_URL` if set, plus the dashboard-proxied
+- **Connect**: the write mode setting (Admins flip the switch and press Save changes; turning it on asks for
+  confirmation), the MCP endpoint URLs (the server's `PUBLIC_URL` if set, plus the dashboard-proxied
   `/addon-assets/oakestra-mcp/api/mcp`), how to get a token, copy-paste configs for Claude Code,
   Cursor, VS Code and generic clients, and the tool catalog with read/write badges. Each tool shows
   a short summary; click Details for the full text the agent gets.
@@ -66,7 +67,7 @@ Then:
 
 ```sh
 pnpm --dir ui install
-pnpm --dir ui typecheck && pnpm --dir ui test && pnpm --dir ui build
+pnpm --dir ui typecheck && pnpm --dir ui lint && pnpm --dir ui test && pnpm --dir ui build
 ```
 
 The dashboard is still below 1.0, so `^0.1.0` only picks up patch releases. For a new minor,
