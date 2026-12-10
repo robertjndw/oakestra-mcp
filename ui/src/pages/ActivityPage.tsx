@@ -10,6 +10,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  MetaList,
   ItemTitle,
   OptionSelect,
   Page,
@@ -106,11 +107,7 @@ export default function ActivityPage() {
         ) : null}
       </Inline>
 
-      <QueryState
-        query={activity}
-        skeleton="list"
-        errorTitle="Could not load the activity log"
-      >
+      <QueryState query={activity} skeleton="list" errorTitle="Could not load the activity log">
         {() => (
           <>
             <DataList
@@ -122,24 +119,20 @@ export default function ActivityPage() {
               pageSizeOptions={PAGE_SIZES}
               emptyState={
                 <EmptyState
-                  icon={<ActivityIcon />}
+                  icon={<ActivityIcon aria-hidden />}
                   title="No activity yet"
                   description="Calls agents make will show up here."
                 />
               }
               renderItem={(item) => (
-                <ActivityRow
-                  item={item}
-                  showUser={isAdmin}
-                  onOpen={() => setSelectedId(item.id)}
-                />
+                <ActivityRow item={item} showUser={isAdmin} onOpen={() => setSelectedId(item.id)} />
               )}
             />
             {activity.hasNextPage ? (
               <Inline justify="start">
                 <Button
                   variant="outline"
-                  disabled={activity.isFetchingNextPage}
+                  loading={activity.isFetchingNextPage}
                   onClick={() => void activity.fetchNextPage()}
                 >
                   {activity.isFetchingNextPage ? 'Loading...' : 'Load older calls'}
@@ -185,10 +178,12 @@ function ActivityRow({
             {item.tool}
           </button>
         </ItemTitle>
-        <ItemDescription className="mcp:flex mcp:flex-wrap mcp:gap-x-3">
-          <RelativeTime value={item.ts} />
-          {showUser ? <span>{item.user}</span> : null}
-          <span>{item.client_name || '-'}</span>
+        <ItemDescription>
+          <MetaList size="xs">
+            <RelativeTime value={item.ts} />
+            {showUser ? <span>{item.user}</span> : null}
+            <span>{item.client_name || '-'}</span>
+          </MetaList>
         </ItemDescription>
       </ItemContent>
       <ItemActions>

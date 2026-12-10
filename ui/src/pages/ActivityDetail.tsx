@@ -14,6 +14,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
+  Stack,
   Subsection,
 } from '@oakestra/ui';
 
@@ -31,14 +32,14 @@ interface ActivityDetailProps {
 export function ActivityDetail({ item, related, onSelect, onClose }: ActivityDetailProps) {
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="mcp:w-full mcp:overflow-y-auto mcp:sm:max-w-xl">
+      <SheetContent size="lg" className="mcp:overflow-y-auto">
         {item ? (
           <>
-            <SheetHeader>
+            <SheetHeader className="mcp:pr-12">
               <SheetTitle className="mcp:font-mono">{item.tool}</SheetTitle>
               <SheetDescription>{formatDateTime(new Date(item.ts))}</SheetDescription>
             </SheetHeader>
-            <div className="mcp:flex mcp:flex-col mcp:gap-4 mcp:px-4 mcp:pb-4">
+            <Stack gap="md" className="mcp:px-5 mcp:pb-5">
               <FactList layout="columns">
                 <Fact label="Outcome">
                   <OutcomeBadge outcome={item.outcome} />
@@ -51,7 +52,7 @@ export function ActivityDetail({ item, related, onSelect, onClose }: ActivityDet
                 <Fact label="Kind">{item.kind}</Fact>
                 <Fact label="Duration">{formatDuration(item.duration_ms)}</Fact>
                 <Fact label="Action ID">
-                  {item.action_id ? <InlineCode>{item.action_id}</InlineCode> : null}
+                  {item.action_id ? <InlineCode>{item.action_id}</InlineCode> : '-'}
                 </Fact>
               </FactList>
 
@@ -80,7 +81,7 @@ export function ActivityDetail({ item, related, onSelect, onClose }: ActivityDet
                   </ul>
                 </Subsection>
               ) : null}
-            </div>
+            </Stack>
           </>
         ) : null}
       </SheetContent>

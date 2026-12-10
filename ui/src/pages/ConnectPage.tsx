@@ -7,10 +7,12 @@ import {
 } from '@oakestra/dashboard-sdk';
 import {
   Button,
+  captionClassName,
   CodeBlock,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  cn,
   ConfirmDialog,
   EmptyState,
   Fact,
@@ -94,10 +96,7 @@ function ConnectContent({ info, apiBase }: { info: ServerInfo; apiBase: string }
     <>
       <WriteModeSettings saved={{ writes_enabled: info.writes_enabled }} />
 
-      <SectionCard
-        title="Endpoint"
-        description="Every request needs an Oakestra token."
-      >
+      <SectionCard title="Endpoint" description="Every request needs an Oakestra token.">
         <Stack gap="md">
           <FactList layout="columns">
             <Fact label="Transport">Streamable HTTP</Fact>
@@ -107,9 +106,9 @@ function ConnectContent({ info, apiBase }: { info: ServerInfo; apiBase: string }
             <CodeBlock key={entry.label} title={entry.label} code={entry.url} />
           ))}
           {!info.public_url ? (
-            <p className="mcp:text-sm mcp:text-muted-foreground">
-              No PUBLIC_URL is configured on the server. The dashboard URL works for any client
-              that can reach this dashboard.
+            <p className={captionClassName}>
+              No PUBLIC_URL is configured on the server. The dashboard URL works for any client that
+              can reach this dashboard.
             </p>
           ) : null}
         </Stack>
@@ -202,7 +201,7 @@ function ConnectContent({ info, apiBase }: { info: ServerInfo; apiBase: string }
           searchPlaceholder="Search tools"
           emptyState={
             <EmptyState
-              icon={<WrenchIcon />}
+              icon={<WrenchIcon aria-hidden />}
               title="No tools yet"
               description="The MCP server lists the tools agents can call here."
             />
@@ -275,7 +274,7 @@ function WriteModeSettings({ saved }: { saved: Settings }) {
         onOpenChange={(open) => !open && settle(false)}
         title="Enable write mode?"
         description="Agents of users with a write role can then plan and, after the user approves, apply deployments, scaling, undeploys and deletions. The change applies to the next agent request."
-        confirmLabel="Enable"
+        confirmLabel="Enable write mode"
         onConfirm={() => settle(true)}
       />
     </>
@@ -296,7 +295,7 @@ function ToolItem({ tool, writesEnabled }: { tool: ToolInfo; writesEnabled: bool
         <Collapsible open={open} onOpenChange={setOpen}>
           <ItemDescription>{tool.summary || tool.description}</ItemDescription>
           <CollapsibleContent>
-            <p className="mcp:mt-2 mcp:text-xs mcp:text-muted-foreground">{tool.description}</p>
+            <p className={cn(captionClassName, 'mcp:mt-2')}>{tool.description}</p>
           </CollapsibleContent>
           <CollapsibleTrigger asChild>
             <Button variant="link" size="sm" className="mcp:h-auto mcp:p-0">

@@ -57,7 +57,7 @@ describe('ConnectPage', () => {
 
     await user.click(await screen.findByRole('switch'));
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    await user.click(await screen.findByRole('button', { name: 'Enable' }));
+    await user.click(await screen.findByRole('button', { name: 'Enable write mode' }));
 
     await waitFor(() => expect(puts(backend)).toHaveLength(1));
     expect(puts(backend)[0]).toMatchObject({ path: '/settings', body: { writes_enabled: true } });
@@ -93,7 +93,7 @@ describe('ConnectPage', () => {
       expect(notify.calls).toEqual([{ level: 'success', message: 'Write mode disabled' }]),
     );
     expect(puts(backend)[0]).toMatchObject({ body: { writes_enabled: false } });
-    expect(screen.queryByRole('button', { name: 'Enable' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enable write mode' })).not.toBeInTheDocument();
   });
 
   it('shows a refused save above the form and keeps the draft', async () => {
