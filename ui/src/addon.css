@@ -6,8 +6,11 @@
  * `mcp:md:hidden`). This stylesheet loads after the shell's, so an unprefixed utility
  * generated here could beat the shell's own classes. Tailwind also picks up class-like words in
  * comments, so that happens easily. The prefix must equal `prefix` in vite.config.ts.
+ *
+ * addon-theme.css is Tailwind's theme without its colour palette, heavy shadows and oversized
+ * text, so only the dashboard's tokens from theme.css are there to pick from.
  */
-@import 'tailwindcss/theme.css' layer(theme) prefix(mcp);
+@import '@oakestra/ui/addon-theme.css' layer(theme) prefix(mcp);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import '@oakestra/ui/theme.css';
 
